@@ -33,6 +33,54 @@ Compose usa valores de desarrollo por defecto. Para cambiarlos, copiar `.env.exa
 
 La interfaz incluye una pantalla inicial. El backend aplica las migraciones al arrancar con Compose y expone el contrato HTTP en `/docs`. El programa de `examples/demo.smarthome.txt` es la entrada de referencia para la consola.
 
+## Guía de arranque para la Persona 5
+
+La [especificación de la interfaz](docs/plan-interfaz-persona-5.md) define las pantallas, los botones de cada dispositivo, los formatos de la API y las pruebas de aceptación.
+
+### Herramientas
+
+- Git para clonar el repositorio y publicar la rama de trabajo.
+- Docker con Compose v2 para levantar la API, PostgreSQL y Mailpit. En Windows, abre Docker Desktop antes de ejecutar los comandos.
+- Node.js 22 y npm para editar la interfaz con recarga automática y ejecutar sus pruebas en tu equipo. Si ejecutas la interfaz en Compose, Node.js ya viene en el contenedor. PostgreSQL, Python y Mailpit también se ejecutan en sus respectivos servicios o contenedores.
+
+### Preparar la rama
+
+```sh
+git clone https://github.com/azalorenzo/SmartHome.git
+cd SmartHome
+git switch develop
+git pull --ff-only origin develop
+git switch -c feature/frontend
+```
+
+Si ya tienes una copia, empieza con `git switch develop` desde la raíz. Si la rama `feature/frontend` ya existe, cámbiate a ella.
+
+### Editar la interfaz con recarga automática
+
+Desde la raíz del repositorio, arranca los servicios que va a consumir la interfaz:
+
+```sh
+docker compose up -d --build backend
+```
+
+Compose arranca PostgreSQL y Mailpit como dependencias. El backend aplica las migraciones antes de arrancar. Si la API aún no responde, consulta `docker compose logs backend`.
+
+En otra terminal, desde la raíz:
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Abre la [interfaz](http://localhost:5173), la [documentación de la API](http://localhost:8000/docs) y la [bandeja de Mailpit](http://localhost:8025). Edita `frontend/src/` y usa rutas relativas como `/api/devices`. El proxy de Vite envía las peticiones al backend.
+
+### Verificar y entregar
+
+Desde `frontend/`, ejecuta `npm run build` y `npm test` después de implementar las pruebas de la interfaz descritas en el plan. Para probar el despliegue completo, detén el Vite local y, desde la raíz, ejecuta `docker compose up --build`. Comprueba la consola, los dispositivos, el historial, las notificaciones y el correo en Mailpit.
+
+Abre el PR de `feature/frontend` hacia `develop`. Una vez integrado, crea `feature/docker` desde `develop` actualizado para verificar la instalación limpia y cerrar el despliegue.
+
 ## Primer turno
 
 Importar esta carpeta al repositorio de GitHub. La persona 1 crea `main` y `develop` y abre `feature/lexer` desde `develop`. Una vez integrado el lexer, abre `feature/parser` desde `develop` actualizado. Cada persona recibe su turno al quedar integradas las dos ramas del bloque anterior.
