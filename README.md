@@ -70,3 +70,66 @@ diagnósticos con fase `semantica`, en orden. Detecta dispositivos inexistentes,
 operaciones incompatibles con el tipo, estados de `SI` incompatibles con el
 dispositivo, notificaciones y mensajes vacíos y destinatarios sin formato de
 correo.
+
+## Configuración de la base de datos PostgreSQL
+
+SmartHome utiliza PostgreSQL para almacenar los dispositivos, el historial de operaciones y las notificaciones.
+
+Antes de ejecutar las migraciones, es necesario crear una base de datos vacía con los siguientes datos:
+
+- **Nombre:** `smarthome`
+- **Usuario:** `smarthome`
+- **Contraseña predeterminada:** `smarthome_local`
+- **Puerto:** `5432`
+
+### 1. Crear la base de datos
+
+Desde PostgreSQL, ejecutar:
+
+```sql
+CREATE DATABASE smarthome;
+```
+
+El usuario configurado debe tener permisos para crear y modificar tablas.
+
+### 2. Configurar las variables de conexión
+
+Los valores predeterminados para el entorno local son:
+
+```env
+POSTGRES_DB=smarthome
+POSTGRES_USER=smarthome
+POSTGRES_PASSWORD=smarthome_local
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+Si se utilizan valores diferentes, deben configurarse las variables de entorno correspondientes.
+
+### 3. Ejecutar las migraciones
+
+Desde la raíz del proyecto, ejecutar:
+
+```bash
+python -m alembic upgrade head
+```
+
+Este comando crea automáticamente las tablas necesarias:
+
+- `devices`: almacena los dispositivos y sus estados.
+- `history`: registra las operaciones realizadas.
+- `notifications`: almacena las notificaciones.
+
+También se crea `alembic_version` para controlar las migraciones aplicadas.
+
+**Importante:** La base de datos `smarthome` debe existir antes de ejecutar las migraciones. No es necesario crear las tablas manualmente.
+
+### 4. Uso con Docker Compose
+
+Al utilizar Docker Compose, PostgreSQL crea automáticamente la base de datos con los valores configurados en `compose.yaml`.
+
+Para aplicar las migraciones, ejecutar:
+
+```bash
+docker compose exec backend python -m alembic upgrade head
+```
