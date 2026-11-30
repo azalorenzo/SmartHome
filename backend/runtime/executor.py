@@ -7,6 +7,12 @@ from collections.abc import Mapping
 class ExecutionError(Exception):
     """Error producido durante la ejecución de instrucciones."""
 
+    def __init__(self, mensaje, linea=1, columna=1, resultados=None):
+        super().__init__(mensaje)
+        self.linea = linea
+        self.columna = columna
+        self.resultados = [] if resultados is None else resultados
+
 
 def _get(instruction, *names, default=None):
     """Obtiene un campo de una instrucción u objeto."""
@@ -65,6 +71,7 @@ def execute(ir, services):
 
     instructions = list(ir)
     results = []
+    confirmar = getattr(services, "confirmar_estados", None)
 
     # Primera pasada: localizar únicamente las etiquetas.
     labels = {}
@@ -108,6 +115,8 @@ def execute(ir, services):
         )
 
         try:
+            if confirmar is not None and operation != "SET_STATE":
+                confirmar()
 
             if operation == "SET_STATE":
                 device = _field(
@@ -125,11 +134,8 @@ def execute(ir, services):
 
                 data = services.set_state(device, state)
 
-                results.append({
-                    "line": line,
-                    "kind": "SET_STATE",
-                    "data": data
-                })
+                if confirmar is None:
+                    results.append({"line": line, "kind": "SET_STATE", "data": data})
 
             elif operation == "GET_STATE":
                 device = _field(
@@ -257,12 +263,10 @@ def execute(ir, services):
 
         except Exception as error:
 
-            if isinstance(error, ExecutionError):
-                raise
-
             raise ExecutionError(
                 f"Error ejecutando {operation} "
-                f"en la línea {line}: {error}"
+                f"en la línea {line}: {error}",
+                line or 1, _get(instruction, "column", default=1), results,
             ) from error
 
         pc += 1

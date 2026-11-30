@@ -81,7 +81,7 @@ def save_notification(db: Session, message: str):
 def get_notifications(db: Session, limit: int = 100):
     statement = (
         select(Notification)
-        .order_by(Notification.created_at.desc())
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(limit)
     )
     return list(db.scalars(statement).all())

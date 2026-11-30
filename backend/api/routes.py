@@ -3,10 +3,16 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.db.session import get_db
 from backend.db import repositories
+from backend.db.models import Execution
+from backend.compiler.tabla_simbolos import ESTADOS_POR_TIPO
+from .ejecuciones import (
+    ejecutar_programa, listar_dispositivos, presentar_ejecucion, serializar_lote,
+)
 
 router = APIRouter(prefix="/api", tags=["SmartHome"])
 
@@ -27,11 +33,32 @@ class NotificationCreate(BaseModel):
     message: str = Field(min_length=1)
 
 
+class ExecutionCreate(BaseModel):
+    source: str
+
+
+def validar_estado(tipo, estado):
+    if estado not in ESTADOS_POR_TIPO.get(tipo, ()):
+        raise HTTPException(status_code=422, detail="Tipo o estado de dispositivo inválido")
+
+
+@router.post("/executions")
+def run_execution(data: ExecutionCreate, db: Session = Depends(get_db)):
+    resultado = ejecutar_programa(db, data.source)
+    return {campo: resultado[campo] for campo in ("id", "status", "diagnostics", "results")}
+
+
+@router.get("/executions")
+def list_executions(db: Session = Depends(get_db)):
+    consulta = select(Execution).order_by(Execution.created_at.desc(), Execution.id.desc()).limit(50)
+    return [presentar_ejecucion(fila) for fila in db.scalars(consulta)]
+
+
 # CONSULTAR DISPOSITIVOS
 
 @router.get("/devices")
 def list_devices(db: Session = Depends(get_db)):
-    return repositories.get_devices(db)
+    return listar_dispositivos(db)
 
 
 @router.get("/devices/{device_id}")
@@ -57,6 +84,12 @@ def create_device(
     data: DeviceCreate,
     db: Session = Depends(get_db),
 ):
+    validar_estado(data.device_type, data.state)
+    with serializar_lote(db):
+        return registrar_dispositivo(db, data)
+
+
+def registrar_dispositivo(db, data):
     existing = repositories.get_devices(db)
 
     if any(device.name == data.name for device in existing):
@@ -81,6 +114,11 @@ def update_device_state(
     data: DeviceStateUpdate,
     db: Session = Depends(get_db),
 ):
+    with serializar_lote(db):
+        return cambiar_estado(db, device_id, data)
+
+
+def cambiar_estado(db, device_id, data):
     device = repositories.get_device(db, device_id)
 
     if device is None:
@@ -89,6 +127,7 @@ def update_device_state(
             detail="Dispositivo no encontrado",
         )
 
+    validar_estado(device.device_type, data.state)
     previous_state = device.state
 
     repositories.save_history(
@@ -121,7 +160,7 @@ def list_history(
 
 @router.get("/notifications")
 def list_notifications(
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=50, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
     return repositories.get_notifications(db, limit)

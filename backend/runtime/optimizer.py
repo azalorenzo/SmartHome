@@ -57,6 +57,7 @@ def optimize(ir):
             dispositivo = _obtener(
                 instruccion,
                 "device",
+                "device_id",
                 "dispositivo"
             )
 
@@ -67,6 +68,7 @@ def optimize(ir):
             dispositivo = _obtener(
                 instruccion,
                 "device",
+                "device_id",
                 "dispositivo"
             )
 

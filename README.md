@@ -31,7 +31,7 @@ docker compose up --build
 
 Compose usa valores de desarrollo por defecto. Para cambiarlos, copiar `.env.example` a `.env`. El backend recibe las variables `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DB_HOST`, `DB_PORT`, `SMTP_HOST` y `SMTP_PORT`.
 
-La plantilla trae una pantalla inicial y una ruta de verificación de FastAPI. El lenguaje, los dispositivos, las migraciones, las pruebas funcionales y las rutas del proyecto se incorporan en sus respectivos turnos. El programa de `examples/demo.smarthome.txt` es la entrada de referencia para la aplicación terminada.
+La interfaz incluye una pantalla inicial. El backend aplica las migraciones al arrancar con Compose y expone el contrato HTTP en `/docs`. El programa de `examples/demo.smarthome.txt` es la entrada de referencia para la consola.
 
 ## Primer turno
 
@@ -117,7 +117,8 @@ python -m alembic upgrade head
 Este comando crea automáticamente las tablas necesarias:
 
 - `devices`: almacena los dispositivos y sus estados.
-- `history`: registra las operaciones realizadas.
+- `executions`: registra el texto, el estado, los diagnósticos, los resultados y el estado final de cada lote.
+- `history`: conserva el historial de cambios de estado de la API anterior.
 - `notifications`: almacena las notificaciones.
 
 También se crea `alembic_version` para controlar las migraciones aplicadas.
@@ -128,8 +129,21 @@ También se crea `alembic_version` para controlar las migraciones aplicadas.
 
 Al utilizar Docker Compose, PostgreSQL crea automáticamente la base de datos con los valores configurados en `compose.yaml`.
 
-Para aplicar las migraciones, ejecutar:
+El backend aplica las migraciones antes de iniciar la API. La segunda migración carga los cuatro dispositivos iniciales. Para comprobar la revisión aplicada, ejecutar:
 
 ```bash
-docker compose exec backend python -m alembic upgrade head
+docker compose exec backend python -m alembic current
 ```
+
+## API para la interfaz
+
+| Ruta | Uso |
+|---|---|
+| `POST /api/executions` | Enviar `{"source":"ENCENDER luz_sala"}`. Devuelve `id`, `status`, `diagnostics` y `results`. |
+| `GET /api/executions` | Consultar las últimas 50 ejecuciones, con el texto original y el estado final de los dispositivos. |
+| `GET /api/devices` | Consultar los dispositivos ordenados por identificador, con `id`, `label`, `type` y `state`. |
+| `GET /api/notifications` | Consultar hasta 50 notificaciones, de la más reciente a la más antigua. |
+
+Los resultados de un lote incluyen las observaciones y los efectos externos en orden.
+Los cambios de estado se reflejan en las consultas y en el resumen final del lote.
+Los diagnósticos tienen `fase`, `linea`, `columna` y `mensaje`.

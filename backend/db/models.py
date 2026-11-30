@@ -5,12 +5,15 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -23,6 +26,14 @@ class Device(Base):
     """Almacena los dispositivos y sus estados actuales."""
 
     __tablename__ = "devices"
+    __table_args__ = (
+        CheckConstraint(
+            "(device_type IN ('LUZ', 'VENTILADOR') AND state IN ('ENCENDIDO', 'APAGADO')) "
+            "OR (device_type = 'PUERTA' AND state IN ('ABIERTA', 'CERRADA')) "
+            "OR (device_type = 'ALARMA' AND state IN ('ACTIVADA', 'DESACTIVADA'))",
+            name="ck_devices_tipo_estado",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(
@@ -31,6 +42,7 @@ class Device(Base):
     device_type: Mapped[str] = mapped_column(
         String(50), nullable=False
     )
+    label: Mapped[str | None] = mapped_column(String(100))
     state: Mapped[str] = mapped_column(
         String(50), nullable=False
     )
@@ -72,6 +84,7 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    execution_id: Mapped[int | None] = mapped_column(ForeignKey("executions.id"))
     message: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
@@ -81,3 +94,16 @@ class Notification(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class Execution(Base):
+    __tablename__ = "executions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))
+    diagnostics: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    results: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    final_states: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
