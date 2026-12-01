@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+/docs/plan-integracion-smarthome.md
+/docs/plan-interfaz-persona-5.md
