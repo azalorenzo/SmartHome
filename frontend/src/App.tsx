@@ -132,6 +132,14 @@ export default function App() {
         <div className="devices-grid">
           {devices.map((device) => (
             <article key={device.id} className="device-card">
+              <span
+                aria-hidden="true"
+                className={`device-visual device-visual-${device.type.toLowerCase()}${
+                  isActiveState(device.state) ? " device-visual-active" : ""
+                }`}
+              >
+                <span />
+              </span>
               <div className="device-header">
                 <strong>{device.label}</strong>
                 <span className="device-type">{device.type}</span>

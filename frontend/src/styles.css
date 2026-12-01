@@ -77,6 +77,114 @@ body {
   gap: 0.4rem;
 }
 
+.device-visual {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.75rem;
+  background: #eef2f7;
+  color: #526173;
+}
+
+.device-visual span {
+  position: relative;
+  display: block;
+}
+
+.device-visual-luz span {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-bottom: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+  transition: background 200ms, box-shadow 200ms;
+}
+
+.device-visual-luz span::after {
+  position: absolute;
+  inset: 100% 30% auto;
+  height: 0.3rem;
+  border-radius: 0 0 3px 3px;
+  background: #526173;
+  content: "";
+}
+
+.device-visual-luz.device-visual-active span {
+  background: #fbbf24;
+  box-shadow: 0 0 0 0.25rem #fde68a, 0 0 0.75rem #f59e0b;
+}
+
+.device-visual-ventilador span {
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 18%, transparent 19%),
+    repeating-conic-gradient(currentColor 0deg 38deg, transparent 38deg 120deg);
+}
+
+.device-visual-ventilador.device-visual-active {
+  color: #0369a1;
+}
+
+.device-visual-ventilador.device-visual-active span {
+  animation: device-spin 1s linear infinite;
+}
+
+.device-visual-puerta {
+  perspective: 5rem;
+}
+
+.device-visual-puerta span {
+  width: 1.15rem;
+  height: 1.65rem;
+  background: #526173;
+}
+
+.device-visual-puerta span::after {
+  position: absolute;
+  inset: 0.1rem;
+  transform-origin: left;
+  background: radial-gradient(circle at 75% 50%, #fff 0 1px, transparent 2px), #0369a1;
+  transition: transform 220ms ease;
+  content: "";
+}
+
+.device-visual-puerta.device-visual-active span::after {
+  transform: rotateY(-55deg);
+}
+
+.device-visual-alarma span {
+  width: 1.2rem;
+  height: 1rem;
+  border-radius: 0.6rem 0.6rem 0.15rem 0.15rem;
+  background: currentColor;
+}
+
+.device-visual-alarma.device-visual-active {
+  color: #b91c1c;
+}
+
+.device-visual-alarma.device-visual-active span {
+  animation: device-pulse 550ms ease-out 2;
+}
+
+@keyframes device-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes device-pulse {
+  50% { box-shadow: 0 0 0 0.35rem #fecaca; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-visual span,
+  .device-visual span::after {
+    animation: none !important;
+    transition: none;
+  }
+}
+
 .device-header {
   display: flex;
   justify-content: space-between;
