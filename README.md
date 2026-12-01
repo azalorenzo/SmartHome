@@ -195,3 +195,10 @@ docker compose exec backend python -m alembic current
 Los resultados de un lote incluyen las observaciones y los efectos externos en orden.
 Los cambios de estado se reflejan en las consultas y en el resumen final del lote.
 Los diagnósticos tienen `fase`, `linea`, `columna` y `mensaje`.
+
+## Arquitectura, código intermedio, optimizaciones y ejecutor
+
+El flujo de compilación y ejecución de SmartHome sigue una tubería de cuatro etapas desacopladas:
+
+```text
+Código fuente ──▶ parse() ──▶ AST ──▶ compile_program() ──▶ IR ──▶ optimize() ──▶ execute()
