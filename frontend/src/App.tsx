@@ -17,6 +17,37 @@ NOTIFICAR "Puerta cerrada y alarma activada"
 ENVIAR CORREO A "demo@example.com" MENSAJE "Revisión completada"
 LISTAR DISPOSITIVOS`;
 
+interface DeviceAction {
+  label: string;
+  verb: string;
+}
+
+function getActionsForDevice(type: string): DeviceAction[] {
+  switch (type) {
+    case "LUZ":
+    case "VENTILADOR":
+      return [
+        { label: "Encender", verb: "ENCENDER" },
+        { label: "Apagar", verb: "APAGAR" },
+        { label: "Consultar", verb: "CONSULTAR" },
+      ];
+    case "PUERTA":
+      return [
+        { label: "Abrir", verb: "ABRIR" },
+        { label: "Cerrar", verb: "CERRAR" },
+        { label: "Consultar", verb: "CONSULTAR" },
+      ];
+    case "ALARMA":
+      return [
+        { label: "Activar", verb: "ACTIVAR" },
+        { label: "Desactivar", verb: "DESACTIVAR" },
+        { label: "Consultar", verb: "CONSULTAR" },
+      ];
+    default:
+      return [{ label: "Consultar", verb: "CONSULTAR" }];
+  }
+}
+
 function isActiveState(state: string): boolean {
   return state === "ENCENDIDO" || state === "ABIERTA" || state === "ACTIVADA";
 }
@@ -31,9 +62,12 @@ export default function App() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [lastExecution, setLastExecution] = useState<ExecutionResponse | null>(null);
   const [executions, setExecutions] = useState<ExecutionHistoryItem[]>([]);
+  const [selectedHistory, setSelectedHistory] = useState<ExecutionHistoryItem | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
+
+  const isConsoleEmpty = source.trim().length === 0;
 
   async function refreshAll() {
     try {
@@ -55,11 +89,11 @@ export default function App() {
     void refreshAll();
   }, []);
 
-  async function handleRun() {
+  async function executeCommand(commandSource: string) {
     setLoading(true);
     setNetworkError(null);
     try {
-      const response = await api.runExecution(source);
+      const response = await api.runExecution(commandSource);
       setLastExecution(response);
       await refreshAll();
     } catch (err) {
@@ -67,6 +101,16 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleRunConsole() {
+    if (isConsoleEmpty) return;
+    await executeCommand(source);
+  }
+
+  async function handleDeviceQuickAction(verb: string, deviceId: string) {
+    // Envía el comando directo sin modificar `source` (conserva lo escrito en la consola)
+    await executeCommand(`${verb} ${deviceId}`);
   }
 
   return (
@@ -83,7 +127,7 @@ export default function App() {
 
       {networkError && <div className="banner-error">{networkError}</div>}
 
-      {/* Panel de dispositivos */}
+      {/* Panel de dispositivos con botones rápidos */}
       <section aria-label="Panel de dispositivos">
         <div className="devices-grid">
           {devices.map((device) => (
@@ -100,6 +144,19 @@ export default function App() {
               >
                 {device.state}
               </span>
+              <div className="device-actions">
+                {getActionsForDevice(device.type).map((action) => (
+                  <button
+                    key={action.verb}
+                    type="button"
+                    className="btn-device"
+                    disabled={loading}
+                    onClick={() => void handleDeviceQuickAction(action.verb, device.id)}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
             </article>
           ))}
         </div>
@@ -120,8 +177,8 @@ export default function App() {
             <button
               type="button"
               className="btn-primary"
-              disabled={loading}
-              onClick={() => void handleRun()}
+              disabled={loading || isConsoleEmpty}
+              onClick={() => void handleRunConsole()}
             >
               {loading ? "Ejecutando..." : "Ejecutar lote"}
             </button>
@@ -212,15 +269,24 @@ export default function App() {
                     <span>
                       #{exec.id} · {new Date(exec.created_at).toLocaleString()}
                     </span>
-                    <span
-                      className={`badge ${
-                        exec.status === "succeeded"
-                          ? "badge-active"
-                          : `badge-${exec.status}`
-                      }`}
-                    >
-                      {exec.status}
-                    </span>
+                    <div className="history-actions">
+                      <span
+                        className={`badge ${
+                          exec.status === "succeeded"
+                            ? "badge-active"
+                            : `badge-${exec.status}`
+                        }`}
+                      >
+                        {exec.status}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-detail"
+                        onClick={() => setSelectedHistory(exec)}
+                      >
+                        Ver detalle
+                      </button>
+                    </div>
                   </div>
                   <pre className="code-preview">{exec.source}</pre>
                 </div>
@@ -248,6 +314,99 @@ export default function App() {
           )}
         </section>
       </div>
+
+      {/* Modal de detalle del historial */}
+      {selectedHistory && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Detalle de ejecución ${selectedHistory.id}`}
+          onClick={() => setSelectedHistory(null)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Detalle de ejecución #{selectedHistory.id}</h3>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setSelectedHistory(null)}
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <div className="modal-section">
+              <strong>Programa original</strong>
+              <pre className="code-box">{selectedHistory.source}</pre>
+            </div>
+
+            <div className="modal-section">
+              <strong>Diagnósticos ({selectedHistory.diagnostics.length})</strong>
+              {selectedHistory.diagnostics.length === 0 ? (
+                <p className="empty-state">Sin diagnósticos.</p>
+              ) : (
+                selectedHistory.diagnostics.map((raw, idx) => {
+                  const diag = normalizeDiagnostic(raw);
+                  return (
+                    <div key={idx} className="item-card">
+                      <div className="item-meta">
+                        <strong>Fase: {diag.phase}</strong>
+                        <span>
+                          Línea {diag.line}, Columna {diag.column}
+                        </span>
+                      </div>
+                      <div>{diag.message}</div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="modal-section">
+              <strong>Resultados ({selectedHistory.results.length})</strong>
+              {selectedHistory.results.length === 0 ? (
+                <p className="empty-state">Sin resultados observables.</p>
+              ) : (
+                selectedHistory.results.map((item, idx) => (
+                  <div key={idx} className="item-card">
+                    <div className="item-meta">
+                      <strong>{item.kind}</strong>
+                      <span>Línea {item.line}</span>
+                    </div>
+                    <pre className="code-preview">{formatResultData(item.data)}</pre>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="modal-section">
+              <strong>Estados finales de los dispositivos</strong>
+              {!selectedHistory.final_states || selectedHistory.final_states.length === 0 ? (
+                <p className="empty-state">No hay estados finales registrados.</p>
+              ) : (
+                <div className="final-states-grid">
+                  {selectedHistory.final_states.map((dev) => (
+                    <div key={dev.id} className="item-card">
+                      <div className="item-meta">
+                        <strong>{dev.label}</strong>
+                        <span>{dev.id}</span>
+                      </div>
+                      <span
+                        className={`badge ${
+                          isActiveState(dev.state) ? "badge-active" : "badge-inactive"
+                        }`}
+                      >
+                        {dev.state}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
