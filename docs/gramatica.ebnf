@@ -1,12 +1,198 @@
+(* SmartHome — Especificación del lenguaje de instrucciones
+
+   Esta EBNF documenta el lenguaje que reconocen el lexer y el parser.
+   El símbolo inicial es programa. La entrada debe contener al menos
+   una instrucción y se debe reconocer por completo.
+
+   Notación de lenguajes formales
+
+     La gramática sintáctica se representa como G = (N, T, P, S).
+
+     N es el conjunto de no terminales:
+       { programa, instruccion, simple, control, operacion, consulta,
+         listado, notificacion, correo, condicional, estado,
+         destinatario, mensaje }.
+     T es el conjunto de terminales: los tokens ID, CADENA y SALTO, las
+       palabras reservadas y los estados literales de las producciones,
+       y el token de igualdad representado por "==".
+     P es el conjunto de producciones sintácticas de la sección 2.
+     S es programa, el símbolo inicial.
+
+     En notación formal, A → α significa que el no terminal A puede
+     sustituirse por la secuencia α. Las producciones tienen un solo
+     no terminal a la izquierda, por lo que describen una gramática
+     libre de contexto. La EBNF abrevia producciones con agrupación,
+     opciones y repeticiones.
+
+     Σ representa el alfabeto de caracteres que procesa el lexer
+     (sección 1). Σ* es el conjunto de cadenas finitas sobre Σ e
+     incluye ε, la cadena vacía. El lexer agrupa caracteres para
+     producir tokens y el parser reconoce secuencias de esos tokens
+     sobre T. FIN es un marcador interno del lexer, ajeno a P.
+
+   Cómo leer los operadores de EBNF
+
+     = define una producción. ; marca el final de la producción.
+     , concatena elementos. En "CONSULTAR", ID se requieren ambos:
+       primero CONSULTAR y después un identificador. La coma pertenece
+       a la notación y no se escribe en la consola.
+     | indica alternativas. En "ABRIR" | "CERRAR" se elige una de las
+       dos palabras para esa aparición de la regla. La barra tampoco
+       se escribe en la consola.
+     (...) agrupa, [...] indica una parte opcional y {...} repite
+       cero o más veces. Las comillas señalan literales, y ? ... ?
+       describe clases de caracteres o valores Unicode.
+
+     Ejemplo de derivación de una instrucción de control:
+       instruccion ⇒ simple ⇒ control ⇒ operacion ID ⇒ "ABRIR" ID
+     El lexer clasifica puerta_principal como ID, por lo que
+     ABRIR puerta_principal encaja en la secuencia resultante.
+
+     Los comentarios de este archivo pertenecen a la especificación.
+*)
+
+(* 1. Alfabeto de entrada
+
+   Sean U el conjunto de caracteres Unicode y los siguientes conjuntos
+   de caracteres usados por el lenguaje:
+
+     L_min   = { a, b, c, ..., z }
+     L_may   = { letras que aparecen en las palabras reservadas }
+     D       = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }
+     M       = { "_", "=", U+0022, U+005C }
+     B       = { U+0020, U+0009, U+000A, U+000D }
+
+   U+0022 es la comilla doble, U+005C la barra invertida, U+0020 el
+   espacio, U+0009 la tabulación, U+000A el LF y U+000D el CR.
+
+     Σ_base  = L_min ∪ L_may ∪ D ∪ M ∪ B
+     Σ_texto = U ∖ { U+0022, U+005C, U+000D, U+000A }
+     Σ       = Σ_base ∪ Σ_texto
+
+   Σ_base reúne los caracteres de identificadores, palabras reservadas,
+   operadores, delimitadores, escapes y separadores.
+   Σ_texto define los caracteres permitidos sin escape en el interior de
+   CADENA. Su unión con Σ_base da el alfabeto de entrada Σ.
+   Pertenecer a Σ no garantiza que un carácter sea válido en cualquier
+   posición. Por ejemplo, '@' se admite en "demo@example.com", pero
+   fuera de una cadena provoca un error léxico.
+
+   Fuera de las cadenas, las palabras reservadas se escriben tal como
+   aparecen en las producciones, con mayúsculas y sin acentos. Los ID
+   usan letras minúsculas ASCII, dígitos y guion bajo. El operador de
+   comparación está formado por dos caracteres '=' consecutivos.
+   Espacio (U+0020) y tabulación horizontal (U+0009) se omiten fuera de
+   cadenas. LF y CRLF delimitan líneas. Un CR aislado se rechaza.
+
+   Dentro de las cadenas se admiten caracteres Unicode, incluidos
+   espacios, acentos y signos como '@'. La comilla doble delimita la
+   cadena. La barra invertida introduce un escape. Para incluir estos
+   dos caracteres como contenido se usan \" y \\, respectivamente.
+   Una cadena nunca puede contener un salto de línea.
+*)
+
+(* 2. Producciones sintácticas sobre tokens *)
+
 programa     = { SALTO }, instruccion, { SALTO, { SALTO }, instruccion }, { SALTO } ;
 instruccion  = simple | condicional ;
+
+(* simple es una instrucción que describe una sola acción sin condición.
+   Puede controlar un dispositivo, consultar su estado, listar los
+   dispositivos, registrar una notificación o enviar un correo.
+   Se puede escribir como una línea independiente o como la acción
+   después de ENTONCES. Como condicional no aparece entre sus opciones,
+   el cuerpo de un SI no admite otro SI.
+
+   Por ejemplo, CERRAR puerta_principal cumple la regla control y por
+   eso es una instrucción simple válida después de ENTONCES.
+*)
 simple       = control | consulta | listado | notificacion | correo ;
-control      = ( "ENCENDER" | "APAGAR" | "ABRIR" | "CERRAR" |
-                 "ACTIVAR" | "DESACTIVAR" ), ID ;
+
+control      = operacion, ID ;
+operacion    = "ENCENDER" | "APAGAR" | "ABRIR" | "CERRAR" |
+               "ACTIVAR" | "DESACTIVAR" ;
 consulta     = "CONSULTAR", ID ;
 listado      = "LISTAR", "DISPOSITIVOS" ;
-notificacion = "NOTIFICAR", CADENA ;
-correo       = "ENVIAR", "CORREO", "A", CADENA, "MENSAJE", CADENA ;
+notificacion = "NOTIFICAR", mensaje ;
+correo       = "ENVIAR", "CORREO", "A", destinatario, "MENSAJE", mensaje ;
 condicional  = "SI", ID, "==", estado, "ENTONCES", simple ;
+
 estado       = "ENCENDIDO" | "APAGADO" | "ABIERTA" | "CERRADA" |
                "ACTIVADA" | "DESACTIVADA" ;
+destinatario = CADENA ;
+mensaje      = CADENA ;
+
+(* "MENSAJE" en mayúsculas es una palabra reservada que separa el
+   destinatario del contenido. mensaje en minúsculas es el nombre de la
+   regla que reconoce el texto entre comillas. destinatario y mensaje
+   reciben el mismo tipo de token y se validan de forma distinta.
+
+   Cada instrucción ocupa una línea. Se permiten líneas vacías antes,
+   después y entre instrucciones. ENTONCES debe ir seguido de una
+   instrucción simple en la misma línea. FIN es un token interno que
+   el lexer agrega al final y que el usuario no escribe.
+*)
+
+(* 3. Producciones léxicas sobre caracteres *)
+
+ID               = letra_minuscula, { letra_minuscula | digito | "_" } ;
+letra_minuscula  = ? una letra ASCII entre a y z ? ;
+digito           = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+
+CADENA           = comilla_doble, { caracter_texto | escape }, comilla_doble ;
+comilla_doble    = ? U+0022 ? ;
+barra_invertida  = ? U+005C ? ;
+caracter_texto   = ? cualquier carácter Unicode salvo U+0022, U+005C, U+000D y U+000A ? ;
+escape           = barra_invertida, ( comilla_doble | barra_invertida ) ;
+
+SALTO            = LF | ( CR, LF ) ;
+LF               = ? U+000A ? ;
+CR               = ? U+000D ? ;
+
+(* El lexer lee una palabra completa antes de clasificarla como palabra
+   reservada o ID. Colocar espacios entre palabras evita unirlas en un
+   solo lexema, como en ENCENDERluz_sala. Un ID no admite mayúsculas,
+   acentos, espacios ni guiones medios. Debe empezar con una letra.
+   Ejemplos válidos: luz_sala, ventilador1 y puerta_principal.
+   Ejemplos inválidos: 1luz, LuzSala, luz-sala y _luz.
+
+   Las comillas se eliminan del valor de CADENA y los escapes se
+   decodifican. Una cadena vacía ("") es válida para el lexer y el
+   parser. La validación semántica determina si se puede usar.
+*)
+
+(* 4. Restricciones semánticas
+
+   ID: debe identificar un dispositivo registrado. La operación y el
+   estado comparado deben pertenecer al tipo de ese dispositivo.
+
+   mensaje: el contenido debe incluir al menos un carácter que no sea
+   espacio en blanco. Esta regla se aplica tanto a NOTIFICAR como al
+   mensaje de ENVIAR CORREO.
+
+   destinatario: debe contener una dirección válida para SmartHome.
+   Se admite usuario@dominio.extensión sin espacios, con un máximo de
+   254 caracteres. Las etiquetas del dominio empiezan y terminan en
+   un carácter alfanumérico ASCII y pueden contener guiones en su
+   interior. La extensión tiene al menos dos letras ASCII. No se
+   aceptan puntos consecutivos ni un punto al inicio o al final de
+   la parte anterior a '@'. La regla exacta está en
+   backend/compiler/analizador_semantico.py, función es_correo_valido.
+*)
+
+(* 5. Ejemplos
+
+   Válidos con el catálogo inicial:
+     ENCENDER luz_sala
+     NOTIFICAR "Puerta cerrada"
+     ENVIAR CORREO A "demo@example.com" MENSAJE "Prueba"
+     SI puerta_principal == ABIERTA ENTONCES CERRAR puerta_principal
+
+   Inválidos:
+     ENCENDER 1luz                         — error léxico en el ID
+     ENCENDER                             — error sintáctico, falta el ID
+     NOTIFICAR puerta                     — error sintáctico, se esperaba una cadena
+     NOTIFICAR "   "                      — error semántico, mensaje vacío
+     ENVIAR CORREO A "demo" MENSAJE "Hola" — error semántico, correo inválido
+     ENCENDER alarma1                     — error semántico, operación incompatible
+*)
